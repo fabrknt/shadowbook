@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadowbook Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300..700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/theme.css">
+<style>
+html, body { height: 100%; overflow: hidden; }
+.page { display: grid; grid-template-columns: 1fr 430px; gap: 16px; padding: 12px 16px 14px; height: calc(100vh - 66px); }
+.main { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; min-height: 0; }
+.caption { padding: 2px 4px 0; min-height: 84px; }
+.caption .title { font-size: 25px; }
+.caption .body { font-size: 14px; }
+h2 { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.pad { padding: 14px 16px; }
+
+/* the book: the picture of the mechanism */
+.book { position: relative; padding: 14px 18px 8px; display: flex; flex-direction: column; min-height: 0; }
+.bookhead { display: flex; align-items: flex-end; gap: 26px; }
+.px .label { white-space: nowrap; }
+.px .v { font: 300 36px/1.05 var(--sans); letter-spacing: -.8px; font-feature-settings: "tnum"; }
+.px.bid .v { color: var(--bid); } .px.ask .v { color: var(--ask); }
+.px .v.closed { color: var(--faint); font-size: 26px; }
+.meta { margin-left: auto; text-align: right; font: 12.5px/1.6 var(--mono); color: var(--muted); }
+.meta b { color: var(--ink); font-weight: 500; }
+#ladder { flex: 1; min-height: 0; width: 100%; margin-top: 12px; }
+#ladder text { font-family: var(--sans); }
+#ladder .mv { transition: transform .6s cubic-bezier(.3,.7,.3,1); }
+#ladder .wall { transition: x .6s cubic-bezier(.3,.7,.3,1), width .6s cubic-bezier(.3,.7,.3,1), opacity .4s; }
+.dimmed { opacity: .25; }
+
+/* instruments */
+.inst { display: grid; grid-template-columns: 1fr 1.25fr 1.1fr; gap: 12px; }
+.inst .card { padding: 12px 16px; height: 176px; display: flex; flex-direction: column; }
+.inst svg { width: 100%; flex: 1; min-height: 0; }
+.big { font: 300 26px/1.1 var(--sans); letter-spacing: -.4px; font-feature-settings: "tnum"; }
+.small { font: 12px var(--mono); color: var(--muted); }
+.tank { display: grid; grid-template-columns: 46px 1fr 100px; align-items: center; gap: 8px; margin-top: 9px; font-size: 13px; }
+.split { font: 11.5px var(--mono); color: var(--muted); text-align: right; margin-top: 1px; }
+.tank .track { height: 18px !important; }
+.tank .track { height: 22px; border-radius: 6px; background: var(--tint); overflow: hidden; display: flex; }
+.tank .track div { height: 100%; transition: width .6s; }
+.tank .v { font: 13px var(--mono); text-align: right; }
+.legend { display: flex; gap: 14px; margin-top: auto; font-size: 11.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+/* side panel */
+.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.swap { padding: 14px 16px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seg select { width: 100%; height: 38px; font-weight: 500; font-size: 14px; }
+.amtrow { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; border-bottom: 1px solid var(--line-strong); }
+#amt { flex: 1; border: 0; background: transparent; box-shadow: none; padding: 0; font: 300 46px/1.15 var(--sans); letter-spacing: -1px; width: 100%; }
+.recv { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.recv b { font: 400 20px var(--sans); color: var(--ink); }
+#btnSwap { width: 100%; height: 46px; font-size: 16px; margin-top: 10px; }
+.wallet { font: 12px var(--mono); color: var(--muted); margin-top: 8px; }
+.ctl .row { margin-top: 7px; }
+.ctl button { padding: 6px 10px; font-size: 13px; }
+.ctl input { padding: 5px 7px; font-size: 13px; }
+.ctl h2 .who { margin-left: auto; font: 11.5px var(--mono); color: var(--faint); font-weight: 400; }
+.activity { padding: 10px 16px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#log { flex: 1; min-height: 0; overflow: hidden; }
+.entry { padding: 7px 2px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="13" height="17" rx="3" fill="var(--teal)" opacity=".25"/><rect x="3" y="5" width="13" height="17" rx="3" fill="var(--teal)"/><path d="M7 11h6M7 15h4" stroke="white" stroke-width="1.6" stroke-linecap="round"/></svg>Shadowbook</div>
+  <span class="navpill on">Book</span><span class="navpill">Keeper</span><span class="navpill">Pool</span>
+  <span class="hookchip" id="hookAddr" style="margin-left:auto">hook …</span>
+  <span class="chain"><span class="dot"></span>Elysium · local anvil</span>
+</div>
+
+<div class="page">
+  <div class="main">
+    <div class="caption"><div class="step" id="capStep"></div><div class="title" id="capTitle">Shadowbook demo</div><div class="body" id="capBody"></div></div>
+
+    <div class="card book" id="quoteCard">
+      <div class="bookhead">
+        <div class="px bid"><div class="label">Bid · the hook buys HYPE</div><div class="v" id="bid">—</div></div>
+        <div class="px ask"><div class="label">Ask · the hook sells HYPE</div><div class="v" id="ask">—</div></div>
+        <div><span class="status" id="qStatus"><span class="dot"></span><span id="qStatusText">no quote</span></span></div>
+        <div class="meta">mid <b id="mid">—</b> · <span id="half">—</span><br>age <b id="age">—</b></div>
+      </div>
+      <svg id="ladder"></svg>
+    </div>
+
+    <div class="inst">
+      <div class="card" id="capCard">
+        <h2>Rolling cap</h2>
+        <svg id="capGauge" viewBox="0 0 240 120"></svg>
+        <div class="small" id="used" style="text-align:center">—</div>
+        <div class="bar" id="capBar" style="display:none"><div></div></div>
+      </div>
+      <div class="card" id="invCard">
+        <h2>Hook inventory <span class="small" style="margin-left:auto" id="invTilt"></span></h2>
+        <div class="tank"><span>HYPE</span><div class="track" id="tankH"><div style="background:var(--teal)"></div><div style="background:color-mix(in srgb,var(--teal) 35%,transparent)"></div></div><span class="v" id="invH">—</span></div>
+        <div class="split">tokens · claims <span id="invH2">—</span></div>
+        <div class="tank"><span>USDC</span><div class="track" id="tankU"><div style="background:var(--teal)"></div><div style="background:color-mix(in srgb,var(--teal) 35%,transparent)"></div></div><span class="v" id="invU">—</span></div>
+        <div class="split">tokens · claims <span id="invU2">—</span></div>
+        <div class="legend"><span><i style="background:var(--teal)"></i>tokens the hook holds</span><span><i style="background:color-mix(in srgb,var(--teal) 35%,transparent)"></i>ERC-6909 claims</span></div>
+      </div>
+      <div class="card">
+        <h2>Owner band</h2>
+        <svg id="bandStrip" viewBox="0 0 300 92"></svg>
+        <div class="small" style="text-align:center"><span id="band">—</span><br>a quote outside reverts</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card swap" id="swapperCard">
+      <h2>Swap <span class="small" style="margin-left:auto">any router · fills whole at the quote</span></h2>
+      <div class="seg" style="margin-top:10px"><select id="side"><option value="sell">Sell HYPE</option><option value="buy">Buy HYPE</option></select><select id="exact"><option value="in">exact input</option><option value="out">exact output</option></select></div>
+      <div class="amtrow"><input id="amt" value="1"><span class="label" id="amtLbl">HYPE in</span></div>
+      <div class="recv"><span id="recvLbl">you receive</span><b id="recv">—</b></div>
+      <button class="primary" id="btnSwap">Swap</button>
+      <div class="wallet">wallet <span id="swH">—</span> HYPE · <span id="swU">—</span> USDC</div>
+    </div>
+
+    <div class="card pad ctl" id="quoterCard">
+      <h2>Quoter <span class="who">keeper</span></h2>
+      <div class="row"><button id="btnHl">Read HyperCore</button><span class="mono" id="hlMid" style="font-size:12px;color:var(--muted)">—</span></div>
+      <div class="row"><label>gap</label><input id="gap" value="0" style="width:54px"><label>bid −</label><input id="bidIn" value="5" style="width:40px"><label>ask +</label><input id="askIn" value="5" style="width:40px"><label><input type="checkbox" id="askClosed" style="width:auto;vertical-align:middle"> buy only</label></div>
+      <div class="row"><label>mid $</label><input id="midIn" value="" style="width:92px"><button class="primary" id="btnQuote">Post quote</button></div>
+    </div>
+
+    <div class="card pad ctl" id="ownerCard">
+      <h2>Owner</h2>
+      <div class="row"><label>band</label><input id="bandMin" value="60" style="width:46px"><input id="bandMax" value="90" style="width:46px"><button id="btnBand">Set</button><button class="danger" id="btnPause">Pause</button><button id="btnUnpause">Unpause</button></div>
+      <div class="row"><button id="btnRedeem">Redeem</button><input id="wdAmt" value="500" style="width:58px"><button id="btnWithdraw">Withdraw</button></div>
+      <div class="row" id="outsiderCard"><label>outsiders</label><button class="danger" id="btnLp">Add liquidity</button><button class="danger" id="btnPool2">2nd pool</button><button class="danger" id="btnStranger">$1 quote</button></div>
+      <div class="row"><label>clock</label><button id="btnWarp70">+70 s</button></div>
+    </div>
+
+    <div class="card activity"><h2>Activity</h2><div id="log"></div></div>
+  </div>
+</div>
+
+<div id="overlay"><div class="inner" id="overlayInner"></div></div>
+<div id="cursor"></div>
+<script src="/app.js"></script>
+<script>
+// Drawings for the state app.js fetches: the book, the cap dial, the inventory tanks, the band.
+const NS = "http://www.w3.org/2000/svg";
+const css = (v) => `var(--${v})`;
+const fills = []; // { px, usd, side, t, y }
+let view = null;
+
+function el(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// one dot per swap, at the price of the hook's Filled event: a sale to the hook hit the bid, a buy hit the ask
+window.addEventListener("fill", (e) => {
+  const f = e.detail;
+  fills.push({ px: f.price, usd: f.usdc, side: f.side === "sell" ? "bid" : "ask", t: Date.now(), y: 95 + Math.random() * 120 });
+});
+
+// why every swap would revert right now, or null; same order as the hook's beforeSwap
+function blocked(s) {
+  const q = s.quote;
+  if (s.paused) return "paused by the owner";
+  if (!q) return "no quote yet";
+  if (!q.live) return `quote ${q.age} s old > ${s.maxAge} s`;
+  if (q.mid < s.band[0] || q.mid > s.band[1]) return `mid $${fmt(q.mid, 2)} outside the band $${fmt(s.band[0], 0)}–$${fmt(s.band[1], 0)}`;
+  return null;
+}
+
+function drawLadder(s) {
+  const svg = $("ladder"); svg.replaceChildren();
+  const box = svg.getBoundingClientRect(), W = Math.round(box.width) || 900, H = Math.round(box.height) || 300;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const q = s.quote, core = hl;
+  const ref = q ? q.mid : core ?? 70;
+  // a window around the quote that also holds HyperCore, widening only when it must
+  let half = 30;
+  if (core) half = Math.max(half, Math.abs(core / ref - 1) * 1e4 * 1.35 + 8);
+  if (!view || Math.abs(view.ref / ref - 1) * 1e4 > view.half * 0.5 || half > view.half || half < view.half * 0.5) view = { ref, half: Math.ceil(half / 10) * 10 };
+  const L = 30, R = W - 30, top = 44, base = H - 30;
+  const x = (p) => L + ((p / view.ref - 1) * 1e4 + view.half) / (2 * view.half) * (R - L);
+  const clampX = (p) => Math.max(L, Math.min(R, x(p)));
+
+  // bp grid
+  const g = el("g", { stroke: css("line"), "stroke-width": 1 });
+  const step = view.half > 120 ? 50 : view.half > 50 ? 20 : 10;
+  for (let b = -Math.floor(view.half / step) * step; b <= view.half; b += step) {
+    const xx = x(view.ref * (1 + b / 1e4));
+    g.append(el("line", { x1: xx, x2: xx, y1: top, y2: base }));
+    svg.append(el("text", { x: xx, y: base + 18, "text-anchor": "middle", "font-size": 12, fill: css("muted") }, b === 0 ? "$" + fmt(view.ref, 2) : (b > 0 ? "+" : "−") + Math.abs(b) + " bp"));
+  }
+  svg.append(g, el("line", { x1: L, x2: R, y1: base, y2: base, stroke: css("line-strong"), "stroke-width": 1.5 }));
+
+  const why = blocked(s), dead = !!why;
+  if (q) {
+    // the two walls: everything left of the bid is where the hook buys, right of the ask where it sells
+    const walls = el("g", { class: dead ? "dimmed" : "" });
+    const wall = (from, to, color, label, closed, edge) => {
+      walls.append(el("rect", { class: "wall", x: Math.min(from, to), y: top + 26, width: Math.abs(to - from), height: base - top - 26, fill: closed ? "url(#hatch)" : `color-mix(in srgb, ${color} 13%, transparent)` }));
+      if (!closed) walls.append(el("rect", { class: "wall", x: edge - 2, y: top + 26, width: 4, height: base - top - 26, fill: color, rx: 2 }));
+      const lx = closed ? (from + to) / 2 : edge + (to > from ? -10 : 10);
+      walls.append(el("text", { x: lx, y: top + 46, "text-anchor": closed ? "middle" : to > from ? "end" : "start", "font-size": 13, "font-weight": 600, fill: closed ? css("muted") : color, "letter-spacing": ".4" }, label));
+    };
+    const xb = q.bidClosed ? clampX(q.mid) : clampX(q.bid), xa = q.askClosed ? clampX(q.mid) : clampX(q.ask);
+    wall(L, xb, css("bid"), q.bidClosed ? "BID CLOSED · not buying" : "HOOK BUYS HERE", q.bidClosed, xb);
+    wall(R, xa, css("ask"), q.askClosed ? "ASK CLOSED · not selling" : "HOOK SELLS HERE", q.askClosed, xa);
+    svg.append(walls);
+    // mid tick
+    svg.append(el("path", { d: `M${clampX(q.mid)} ${base} l-6 10 h12z`, fill: css("ink") }));
+  }
+
+  // fills: dots at the price they traded, fading over 30 s
+  const now = Date.now();
+  for (let i = fills.length - 1; i >= 0; i--) {
+    const f = fills[i], a = 1 - (now - f.t) / 30000;
+    if (a <= 0) { fills.splice(i, 1); continue; }
+    if (x(f.px) < L || x(f.px) > R) continue; // off this window: not drawn at a price it did not trade
+    const r = Math.min(26, 5 + Math.sqrt(f.usd) / 3);
+    svg.append(el("circle", { cx: clampX(f.px), cy: f.y, r, fill: f.side === "bid" ? css("bid") : css("ask"), opacity: (0.75 * a).toFixed(2), stroke: css("card"), "stroke-width": 2 }));
+    if (now - f.t < 6000) svg.append(el("text", { x: clampX(f.px) + (f.side === "bid" ? -r - 6 : r + 6), y: f.y + 4, "text-anchor": f.side === "bid" ? "end" : "start", "font-size": 12.5, fill: css("ink") }, `${f.side === "bid" ? "sold to hook" : "bought from hook"} $${fmt(f.usd, 0)}`));
+  }
+
+  // HyperCore: where the hedge happens
+  if (core) {
+    const xc = clampX(core);
+    svg.append(el("line", { x1: xc, x2: xc, y1: 14, y2: base, stroke: css("teal"), "stroke-width": 2, "stroke-dasharray": "5 5" }));
+    svg.append(el("text", { x: xc, y: 10, "text-anchor": xc > W - 200 ? "end" : xc < 200 ? "start" : "middle", "font-size": 13, fill: css("teal"), "font-weight": 600 }, `HyperCore $${fmt(core, 4)}`));
+    if (q) {
+      const gap = (q.mid / core - 1) * 1e4;
+      if (Math.abs(gap) >= 1) {
+        const xm = clampX(q.mid), y = 32;
+        svg.append(el("path", { d: `M${xc} ${y} H${xm}`, stroke: css("teal"), "stroke-width": 1.5, "marker-end": "url(#arrow)" }));
+        svg.append(el("text", { x: (xc + xm) / 2, y: y - 6, "text-anchor": "middle", "font-size": 12, fill: css("teal") }, `quote ${gap > 0 ? "+" : "−"}${Math.abs(gap).toFixed(0)} bp`));
+      }
+    }
+  }
+
+  if (dead) {
+    const msg = `${why} · every swap reverts`;
+    svg.append(el("text", { x: W / 2, y: (top + base) / 2 + 30, "text-anchor": "middle", "font-size": 24, "font-weight": 500, fill: css("bad") }, msg));
+  }
+  svg.insertAdjacentHTML("afterbegin", `<defs><pattern id="hatch" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="var(--tint)"/><line x1="0" y1="0" x2="0" y2="8" stroke="var(--line-strong)" stroke-width="3"/></pattern><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="var(--teal)"/></marker></defs>`);
+}
+
+function drawCap(s) {
+  const f = Math.max(0, Math.min(1, s.used / s.cap)), len = Math.PI * 92;
+  const color = f > 0.8 ? css("bad") : css("teal");
+  $("capGauge").innerHTML = `
+    <path d="M28 112 A92 92 0 0 1 212 112" fill="none" stroke="var(--tint)" stroke-width="16" stroke-linecap="round"/>
+    <path d="M28 112 A92 92 0 0 1 212 112" fill="none" stroke="${color}" stroke-width="16" stroke-linecap="round" stroke-dasharray="${len * f} ${len}" style="transition:stroke-dasharray .6s"/>
+    <text x="120" y="92" text-anchor="middle" font-size="30" font-weight="300" fill="var(--ink)" font-family="var(--sans)">${Math.round(f * 100)}%</text>
+    <text x="120" y="112" text-anchor="middle" font-size="12" fill="var(--muted)" font-family="var(--sans)">used of the cap</text>`;
+}
+
+function drawInventory(s) {
+  const px = s.quote?.mid ?? hl ?? 70, i = s.inventory;
+  const hUsd = i.hype * px, total = Math.max(1, hUsd + i.usdc);
+  const set = (id, real, claims, all) => { const [a, b] = $(id).children; a.style.width = (real / all * 100 * (all / total)) + "%"; b.style.width = (claims / all * 100 * (all / total)) + "%"; };
+  set("tankH", i.realHype * px, i.claimsHype * px, Math.max(1e-9, hUsd));
+  set("tankU", i.realUsdc, i.claimsUsdc, Math.max(1e-9, i.usdc));
+  $("invTilt").textContent = `${Math.round(hUsd / total * 100)}% in HYPE at $${fmt(px, 2)}`;
+}
+
+function drawBand(s) {
+  const [lo, hi] = s.band, span = hi - lo, L = 20, R = 280;
+  const pad = span * 0.25, x = (p) => L + (Math.max(lo - pad, Math.min(hi + pad, p)) - (lo - pad)) / (span + 2 * pad) * (R - L);
+  const q = s.quote;
+  $("bandStrip").innerHTML = `
+    <rect x="${x(lo)}" y="34" width="${x(hi) - x(lo)}" height="18" rx="9" fill="color-mix(in srgb, var(--teal) 14%, transparent)" stroke="var(--teal)" stroke-width="1.5"/>
+    <text x="${x(lo)}" y="72" text-anchor="middle" font-size="12" fill="var(--muted)" font-family="var(--mono)">$${fmt(lo, 0)}</text>
+    <text x="${x(hi)}" y="72" text-anchor="middle" font-size="12" fill="var(--muted)" font-family="var(--mono)">$${fmt(hi, 0)}</text>
+    ${hl ? `<line x1="${x(hl)}" x2="${x(hl)}" y1="24" y2="62" stroke="var(--teal)" stroke-width="2" stroke-dasharray="3 3"/>` : ""}
+    ${q ? `<circle cx="${x(q.mid)}" cy="43" r="7" fill="var(--ink)"/><text x="${Math.max(40, Math.min(260, x(q.mid)))}" y="18" text-anchor="middle" font-size="12" fill="var(--ink)" font-family="var(--sans)">mid $${fmt(q.mid, 2)}</text>` : ""}`;
+}
+
+function receive(s) {
+  const q = s.quote, side = $("side").value, exact = $("exact").value, a = Number($("amt").value) || 0;
+  $("recvLbl").textContent = exact === "in" ? "you receive" : "you pay";
+  const why = blocked(s);
+  if (why) return void ($("recv").textContent = "reverts");
+  const px = side === "sell" ? q.bid : q.ask;
+  if (!px) return void ($("recv").textContent = side === "sell" ? "bid closed" : "ask closed");
+  const sellHype = side === "sell";
+  const v = exact === "in" ? (sellHype ? a * px : a / px) : (sellHype ? a / px : a * px);
+  const unit = (exact === "in") === sellHype ? "USDC" : "HYPE";
+  // this swap's own guards: the USDC side counts against the rolling cap, and a zero output reverts
+  const notional = unit === "USDC" ? v : a;
+  if (!(v > 0) || !(a > 0)) return void ($("recv").textContent = "reverts · zero output");
+  if (s.used + notional > s.cap) return void ($("recv").textContent = `reverts · over the cap by $${fmt(s.used + notional - s.cap, 0)}`);
+  $("recv").textContent = `${fmt(v, unit === "USDC" ? 2 : 4)} ${unit}`;
+}
+
+setInterval(() => {
+  if (typeof last === "undefined" || !last) return;
+  for (const id of ["bid", "ask"]) $(id).classList.toggle("closed", $(id).textContent === "closed");
+  drawLadder(last); drawCap(last); drawInventory(last); drawBand(last); receive(last);
+}, 250);
+</script>
+</body>
+</html>

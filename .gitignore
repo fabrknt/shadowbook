@@ -1,0 +1,41 @@
+# Compiler files
+cache/
+out/
+
+# Commonly ignored directories
+.logs/
+.ignore/
+
+# Ignores development broadcast logs
+!/broadcast
+/broadcast/*/31337/
+/broadcast/**/dry-run/
+
+# Dotenv file
+.env
+.env.*
+!.env.example
+measure/data/
+measure/pools_cache.json
+measure/sources_out.json
+measure/__pycache__/
+measure/hooks3_rows.json
+demo/node_modules/
+demo/*.webm
+demo/*.mp4
+demo/server.log
+demo/record-results.txt
+broadcast/
+demo/deployment.json
+keeper/node_modules/
+keeper/ledger.json
+keeper/config/*.json
+!keeper/config/mainnet.example.json
+keeper/state.json
+keeper/config/state.json
+keeper/config/ref-state.json*
+keeper/ref-state.json*
+node_modules/
+*.key
+*.pem
+.DS_Store

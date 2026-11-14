@@ -1,0 +1,17 @@
+{
+  "lib/forge-std": {
+    "tag": {
+      "name": "v1.17.0",
+      "rev": "f3dae6e6ee381f25eb6a246f7da9b85c91a68219"
+    }
+  },
+  "lib/hl-price-guard": {
+    "tag": {
+      "name": "v0.4.1",
+      "rev": "edbee7ef719c11a143c81a3e69943773627a5472"
+    }
+  },
+  "lib/v4-periphery": {
+    "rev": "c6e4754dab11bd38c6f08ac51c3c868569e93d64"
+  }
+}

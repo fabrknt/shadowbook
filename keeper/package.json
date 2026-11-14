@@ -1,0 +1,18 @@
+{
+  "name": "shadowbook-keeper",
+  "private": true,
+  "type": "module",
+  "description": "Prices, hedges and watches the Shadowbook hook",
+  "bin": {
+    "shadowbook-keeper": "bin/keeper.mjs",
+    "shadowbook-ref": "bin/ref.mjs"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "test:unit": "node --test test/units.test.mjs test/pricing.test.mjs test/hedge.test.mjs"
+  },
+  "dependencies": {
+    "@nktkas/hyperliquid": "0.33.3",
+    "viem": "2.57.11"
+  }
+}

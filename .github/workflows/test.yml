@@ -1,0 +1,48 @@
+name: CI
+
+permissions: {}
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: Foundry project
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Show Forge version
+        run: forge --version
+
+      - name: Run Forge fmt
+        run: forge fmt --check
+
+      # Size check on src/ only: test dependencies (v4-core's PoolManager) exceed EIP-170 in
+      # this profile and are never deployed from here.
+      - name: Run Forge build
+        run: forge build --sizes --skip test --skip script
+
+      - name: Run Forge tests
+        run: forge test -vvv
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # keeper: unit tests plus an end-to-end run on anvil (uses this job's Foundry)
+      - name: Run keeper tests
+        working-directory: keeper
+        run: |
+          npm ci
+          npm test

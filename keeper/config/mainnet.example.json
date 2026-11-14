@@ -1,0 +1,55 @@
+{
+  "elysium": {
+    "rpc": "https://rpc.elysium.kinetiq.xyz",
+    "chainId": 99901,
+    "multicall3": "0xcA11bde05977b3631167028862bE2a173976CA11",
+    "hook": "0x0000000000000000000000000000000000000000",
+    "hookPool": {
+      "currency0": "0x0000000000000000000000000000000000000000",
+      "currency1": "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65",
+      "fee": 0,
+      "tickSpacing": 60
+    },
+    "decHype": 18,
+    "decUsd": 6,
+    "observe": { "hookHype": 0, "hookUsdc": 10000 },
+    "feeHook": {
+      "address": "0x0000000000000000000000000000000000000000",
+      "pool": { "currency0": "0x0000000000000000000000000000000000000000", "currency1": "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65", "fee": 8388608, "tickSpacing": 60 },
+      "hypeIsToken0": true, "decHype": 18, "decUsd": 6
+    },
+    "pools": [
+      { "name": "v3 WHYPE/USDC 0x9779 (fee 837)", "kind": "v3", "address": "0x97796d80b6a1db78632f7451196b04f307329eb6", "hypeIsToken0": false, "decHype": 18, "decUsd": 6 },
+      { "name": "v3 WHYPE/USDC 0xd329", "kind": "v3", "address": "0xd329b88ba62483918c3f6c9421178345cf9eebc2", "hypeIsToken0": false, "decHype": 18, "decUsd": 6 },
+      { "name": "v3 WHYPE/USDC 0xbce6 (0.3%)", "kind": "v3", "address": "0xbce6ce62ef0bad529e5674a64fb23ce79df70e67", "hypeIsToken0": false, "decHype": 18, "decUsd": 6 },
+      { "name": "v4 HYPE/USDC 0.3%", "kind": "v4", "manager": "0xe2e105d3f7209a9da11f83ccf3e7398a753823f1", "poolId": "0xb3032695ffb0a66e6342876dd2386835471466cb2bb70f341947d98a69e265cc", "hypeIsToken0": true, "decHype": 18, "decUsd": 6 },
+      { "name": "v4 HYPE/USDC 0.2%", "kind": "v4", "manager": "0xe2e105d3f7209a9da11f83ccf3e7398a753823f1", "poolId": "0x66076fe9d84d5676971f38f4f06c2bbe5eda12ea99a2651b0e659ab6675a2c07", "hypeIsToken0": true, "decHype": 18, "decUsd": 6 },
+      { "name": "v4 HYPE/USDC hook 0x506f (fee 0)", "kind": "v4", "manager": "0xe2e105d3f7209a9da11f83ccf3e7398a753823f1", "poolId": "0xf3ac4f8eedc7d6f26e56d6d41955216fe2a2530891a565e53db50e4b6d186573", "hypeIsToken0": true, "decHype": 18, "decUsd": 6 },
+      { "name": "v4 HYPE/USDC hook 0x0773 (fee 0)", "kind": "v4", "manager": "0xe2e105d3f7209a9da11f83ccf3e7398a753823f1", "poolId": "0xac7d228dc26d81b78f2c23e4268d83f1ae711561306d32e0acaa8e5599e4030e", "hypeIsToken0": true, "decHype": 18, "decUsd": 6 }
+    ]
+  },
+  "hyperliquid": { "isTestnet": false, "spotCoin": "@107", "perpCoin": "HYPE" },
+  "keeper": {
+    "baseBps": 5,
+    "minEdgeBps": 30,
+    "targetHype": 0,
+    "skewUsdPerBp": 2000,
+    "maxSkewBps": 20,
+    "minUsdcReserve": 100,
+    "minHypeReserve": 1,
+    "minMoveBps": 1,
+    "refreshMarginSec": 1,
+    "feedMaxAgeMs": 8000,
+    "hedgeEdgeBps": 20,
+    "hedgeSlippageBps": 10,
+    "takerFeeBps": 4.5,
+    "minLocalDepthUsdPerBp": 200,
+    "maxLocalDevBps": 100,
+    "hedgeMinUsd": 50,
+    "maxHedgeErrors": 3
+  },
+  "ref": { "windowSec": 1800, "minSamples": 60, "minSpanSec": 300, "minMoveBps": 2, "refreshMarginSec": 5 },
+  "refState": "ref-state.json",
+  "ledger": "ledger.json",
+  "state": "state.json"
+}

@@ -1,0 +1,17 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc = "0.8.26"
+evm_version = "cancun"
+remappings = [
+  "v4-core/=lib/v4-periphery/lib/v4-core/",
+  "solmate/=lib/v4-periphery/lib/v4-core/lib/solmate/",
+  "forge-std/=lib/forge-std/src/",
+  "hl-price-guard/=lib/hl-price-guard/",
+  "v4-periphery/=lib/v4-periphery/",
+]
+fs_permissions = [{ access = "write", path = "./demo" }]
+
+[fuzz]
+runs = 1000
