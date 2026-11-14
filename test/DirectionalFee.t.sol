@@ -12,6 +12,7 @@ import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
+import {CustomRevert} from "v4-core/src/libraries/CustomRevert.sol";
 import {DirectionalFee} from "../src/DirectionalFee.sol";
 
 contract DirectionalFeeTest is Deployers {
@@ -38,6 +39,19 @@ contract DirectionalFeeTest is Deployers {
         hook = _deployHook(address(uint160(FLAGS) ^ (0x4444 << 144)));
         (key,) = initPoolAndAddLiquidity(
             currency0, currency1, IHooks(address(hook)), LPFeeLibrary.DYNAMIC_FEE_FLAG, SQRT_PRICE_1_1
+        );
+    }
+
+    /// The PoolManager (v4-core v4.0.0) wraps a hook's revert: WrappedError(hook, callback, reason, HookCallFailed).
+    function _expectInitRevert(DirectionalFee h, bytes memory reason) internal {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(h),
+                IHooks.beforeInitialize.selector,
+                reason,
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
         );
     }
 
@@ -325,13 +339,13 @@ contract DirectionalFeeTest is Deployers {
     // ------------------------------------------------------------ pool binding
 
     function test_init_onePoolOnly() public {
-        vm.expectRevert();
+        _expectInitRevert(hook, abi.encodeWithSelector(DirectionalFee.AlreadyBound.selector));
         initPool(currency0, currency1, IHooks(address(hook)), LPFeeLibrary.DYNAMIC_FEE_FLAG, 120, SQRT_PRICE_1_1);
     }
 
     function test_init_requiresDynamicFee() public {
         DirectionalFee h = _deployHook(address(uint160(FLAGS) ^ (0x5555 << 144)));
-        vm.expectRevert();
+        _expectInitRevert(h, abi.encodeWithSelector(DirectionalFee.NotDynamicFee.selector));
         initPool(currency0, currency1, IHooks(address(h)), 3000, SQRT_PRICE_1_1);
     }
 
@@ -339,7 +353,7 @@ contract DirectionalFeeTest is Deployers {
         DirectionalFee h = _deployHook(address(uint160(FLAGS) ^ (0x6666 << 144)));
         PoolKey memory k = PoolKey(currency0, currency1, LPFeeLibrary.DYNAMIC_FEE_FLAG, 60, IHooks(address(h)));
         vm.prank(keeper);
-        vm.expectRevert();
+        _expectInitRevert(h, abi.encodeWithSelector(DirectionalFee.NotOwner.selector));
         manager.initialize(k, SQRT_PRICE_1_1);
         manager.initialize(k, SQRT_PRICE_1_1);
         assertTrue(h.bound());

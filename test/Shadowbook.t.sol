@@ -12,6 +12,8 @@ import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {Currency, CurrencyLibrary} from "v4-core/src/types/Currency.sol";
 import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
 import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
+import {CustomRevert} from "v4-core/src/libraries/CustomRevert.sol";
+import {ExposureBudget} from "hl-price-guard/src/ExposureBudget.sol";
 import {Shadowbook} from "../src/Shadowbook.sol";
 
 contract ShadowbookTest is Deployers {
@@ -52,6 +54,24 @@ contract ShadowbookTest is Deployers {
             at
         );
         h = Shadowbook(payable(at));
+    }
+
+    /// The PoolManager (v4-core v4.0.0) wraps a hook's revert: WrappedError(hook, callback, reason, HookCallFailed).
+    /// Naming the reason keeps a refusal test from passing on some other revert.
+    function _expectHookRevert(Shadowbook h, bytes4 callback, bytes memory reason) internal {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(h),
+                callback,
+                reason,
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+    }
+
+    function _expectSwapRevert(Shadowbook h, bytes memory reason) internal {
+        _expectHookRevert(h, IHooks.beforeSwap.selector, reason);
     }
 
     function _swap(PoolKey memory k, bool zeroForOne, int256 amount) internal returns (BalanceDelta) {
@@ -152,7 +172,7 @@ contract ShadowbookTest is Deployers {
 
     function test_staleQuote_reverts() public {
         vm.warp(block.timestamp + 3);
-        vm.expectRevert();
+        _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.StaleQuote.selector, 3));
         _swap(key, true, -1e18);
         vm.prank(quoter);
         _post(hook, MID, HALF, HALF);
@@ -163,13 +183,13 @@ contract ShadowbookTest is Deployers {
         Shadowbook h2 = _deployHook(address(uint160(FLAGS) ^ (0x5555 << 144)));
         (PoolKey memory k2,) = initPool(currency0, currency1, IHooks(address(h2)), 0, 60, SQRT_PRICE_1_1);
         MockERC20(Currency.unwrap(currency1)).transfer(address(h2), 1_000e6);
-        vm.expectRevert();
+        _expectSwapRevert(h2, abi.encodeWithSelector(Shadowbook.NoQuote.selector));
         _swap(k2, true, -1e18);
     }
 
     function test_paused_reverts() public {
         hook.setPaused(true);
-        vm.expectRevert();
+        _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.Paused.selector));
         _swap(key, true, -1e18);
         hook.setPaused(false);
         _swap(key, true, -1e18);
@@ -199,7 +219,7 @@ contract ShadowbookTest is Deployers {
 
     function test_narrowedBand_stopsLiveQuote() public {
         hook.setBand(80e24, 100e24); // live mid $72 is now outside
-        vm.expectRevert();
+        _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.OutOfBand.selector, MID));
         _swap(key, true, -1e18);
         hook.setBand(MIN_MID, MAX_MID);
         _swap(key, true, -1e18);
@@ -215,39 +235,19 @@ contract ShadowbookTest is Deployers {
         hook.setBand(MIN_MID, MAX_MID);
     }
 
-    /// Bad deployment parameters fail at deploy, not on the first swap.
+    /// Bad deployment parameters fail at deploy, not on the first swap. `new` (not deployCodeTo, which
+    /// hides the reason) is enough: each check runs before the hook checks its own address bits.
     function test_constructor_rejectsBadConfig() public {
-        address at = address(uint160(FLAGS) ^ (0x8888 << 144));
-        vm.expectRevert();
-        deployCodeTo(
-            "Shadowbook.sol:Shadowbook",
-            abi.encode(manager, address(this), quoter, MIN_MID, MAX_MID, uint32(2), CAP, uint64(61)),
-            at
-        );
-        vm.expectRevert();
-        deployCodeTo(
-            "Shadowbook.sol:Shadowbook",
-            abi.encode(address(0), address(this), quoter, MIN_MID, MAX_MID, uint32(2), CAP, WINDOW),
-            at
-        );
-        vm.expectRevert();
-        deployCodeTo(
-            "Shadowbook.sol:Shadowbook",
-            abi.encode(manager, address(0), quoter, MIN_MID, MAX_MID, uint32(2), CAP, WINDOW),
-            at
-        );
-        vm.expectRevert();
-        deployCodeTo(
-            "Shadowbook.sol:Shadowbook",
-            abi.encode(manager, address(this), address(0), MIN_MID, MAX_MID, uint32(2), CAP, WINDOW),
-            at
-        );
-        vm.expectRevert();
-        deployCodeTo(
-            "Shadowbook.sol:Shadowbook",
-            abi.encode(manager, address(this), quoter, uint128(0), MAX_MID, uint32(2), CAP, WINDOW),
-            at
-        );
+        vm.expectRevert(abi.encodeWithSelector(ExposureBudget.BadWindow.selector, 61));
+        new Shadowbook(manager, address(this), quoter, MIN_MID, MAX_MID, uint32(2), CAP, uint64(61));
+        vm.expectRevert(abi.encodeWithSelector(Shadowbook.BadAddress.selector));
+        new Shadowbook(IPoolManager(address(0)), address(this), quoter, MIN_MID, MAX_MID, uint32(2), CAP, WINDOW);
+        vm.expectRevert(abi.encodeWithSelector(Shadowbook.BadAddress.selector));
+        new Shadowbook(manager, address(0), quoter, MIN_MID, MAX_MID, uint32(2), CAP, WINDOW);
+        vm.expectRevert(abi.encodeWithSelector(Shadowbook.BadAddress.selector));
+        new Shadowbook(manager, address(this), address(0), MIN_MID, MAX_MID, uint32(2), CAP, WINDOW);
+        vm.expectRevert(abi.encodeWithSelector(Shadowbook.BadBand.selector));
+        new Shadowbook(manager, address(this), quoter, uint128(0), MAX_MID, uint32(2), CAP, WINDOW);
     }
 
     /// A quote ages from when its prices were observed, not from when the transaction lands.
@@ -271,7 +271,7 @@ contract ShadowbookTest is Deployers {
         vm.stopPrank();
         // and a quote observed 2 s ago expires 2 s earlier than one observed now
         vm.warp(block.timestamp + 3);
-        vm.expectRevert();
+        _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.StaleQuote.selector, 3));
         _swap(key, true, -1e18);
     }
 
@@ -307,17 +307,17 @@ contract ShadowbookTest is Deployers {
         _post(hook, MID, HALF, closed);
         _swap(key, true, -1e18); // users can still sell HYPE, exact in
         _swap(key, true, 70e6); // and exact out
-        vm.expectRevert();
+        _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.SideClosed.selector, false));
         _swap(key, false, 1e18); // but not buy it, exact out
-        vm.expectRevert();
+        _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.SideClosed.selector, false));
         _swap(key, false, -72e6); // or exact in
         vm.prank(quoter);
         _post(hook, MID, closed, HALF);
         _swap(key, false, 1e18);
         _swap(key, false, -72e6);
-        vm.expectRevert();
+        _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.SideClosed.selector, true));
         _swap(key, true, -1e18);
-        vm.expectRevert();
+        _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.SideClosed.selector, true));
         _swap(key, true, 70e6);
     }
 
@@ -365,19 +365,23 @@ contract ShadowbookTest is Deployers {
     }
 
     function test_externalLiquidity_reverts() public {
-        vm.expectRevert();
+        _expectHookRevert(
+            hook, IHooks.beforeAddLiquidity.selector, abi.encodeWithSelector(Shadowbook.NoExternalLiquidity.selector)
+        );
         modifyLiquidityRouter.modifyLiquidity(key, LIQUIDITY_PARAMS, ZERO_BYTES);
     }
 
     function test_onlyOwnerInitializes_andOnlyOnePool() public {
         // second pool on the same hook: rejected
-        vm.expectRevert();
+        _expectHookRevert(
+            hook, IHooks.beforeInitialize.selector, abi.encodeWithSelector(Shadowbook.AlreadyBound.selector)
+        );
         initPool(currency0, currency1, IHooks(address(hook)), 0, 10, SQRT_PRICE_1_1);
         // a stranger cannot bind a fresh hook
         Shadowbook h2 = _deployHook(address(uint160(FLAGS) ^ (0x6666 << 144)));
         PoolKey memory k2 = PoolKey(currency0, currency1, 0, 60, IHooks(address(h2)));
         vm.prank(quoter);
-        vm.expectRevert();
+        _expectHookRevert(h2, IHooks.beforeInitialize.selector, abi.encodeWithSelector(Shadowbook.NotOwner.selector));
         manager.initialize(k2, SQRT_PRICE_1_1);
     }
 
@@ -385,7 +389,9 @@ contract ShadowbookTest is Deployers {
         // $100K cap: 1,300 HYPE sold at ~$72 would be ~$93.5K; a second fill over the cap reverts
         MockERC20(Currency.unwrap(currency1)).transfer(address(hook), 200_000e6);
         _swap(key, true, -1_300e18);
-        vm.expectRevert();
+        _expectSwapRevert(
+            hook, abi.encodeWithSelector(ExposureBudget.BudgetExceeded.selector, 93_553_200_000, 7_196_400_000, CAP)
+        );
         _swap(key, true, -100e18);
         vm.warp(block.timestamp + 71); // one window plus one slice
         vm.prank(quoter);
@@ -394,7 +400,7 @@ contract ShadowbookTest is Deployers {
     }
 
     function test_dustInput_revertsZeroOutput() public {
-        vm.expectRevert();
+        _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.ZeroOutput.selector));
         _swap(key, true, -1e10); // 1e-8 HYPE is worth under 1 raw USDC
     }
 
@@ -406,7 +412,17 @@ contract ShadowbookTest is Deployers {
 
     function test_insufficientInventory_reverts() public {
         hook.withdraw(currency1, address(this), _bal(currency1, address(hook)));
-        vm.expectRevert();
+        // the hook's USDC payout fails in the token (balance underflow), which v4-core's CurrencyLibrary wraps
+        _expectSwapRevert(
+            hook,
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                Currency.unwrap(currency1),
+                bytes4(keccak256("transfer(address,uint256)")),
+                abi.encodeWithSignature("Panic(uint256)", 0x11),
+                abi.encodeWithSelector(CurrencyLibrary.ERC20TransferFailed.selector)
+            )
+        );
         _swap(key, true, -1e18);
     }
 
