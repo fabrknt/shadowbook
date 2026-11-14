@@ -226,8 +226,8 @@ contract DirectionalFeeTest is Deployers {
     /// it is rounded up to.
     function testFuzz_distance(uint160 poolSqrt, uint160 refSqrt) public {
         Harness h = _harness();
-        poolSqrt = uint160(bound(poolSqrt, 2 ** 64, 2 ** 128)); // squares fit in uint256 below
-        refSqrt = uint160(bound(refSqrt, 2 ** 64, 2 ** 128));
+        poolSqrt = uint160(bound(poolSqrt, 2 ** 64, 2 ** 128 - 1)); // squares fit in uint256 below 2**128
+        refSqrt = uint160(bound(refSqrt, 2 ** 64, 2 ** 128 - 1));
         uint256 p = uint256(poolSqrt) * poolSqrt;
         uint256 r = uint256(refSqrt) * refSqrt;
         uint256 exact = FullMath.mulDiv(p > r ? p - r : r - p, 1e4, r); // floor, in bp
