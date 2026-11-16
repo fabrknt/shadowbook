@@ -148,6 +148,11 @@ main LP is the hook's owner; the hook does not enforce that.
 - Direction and distance come from the price before the swap, and one fee applies to the whole
   swap: a swap large enough to cross the reference pays the toward fee on all of it. The fee never
   depends on size, so `getFee(key)` quotes it exactly (LP fee; a v4 protocol fee adds on top).
+- The rule itself is `src/DirectionalFeeLib.sol`, a library with no v4 dependency and no fixed
+  units, for markets that are not v4 pools: `fee(refUsable, toward, distance, baseFee, towardFloor,
+  slope, slopeUnit, maxFee)`. It rounds up, caps instead of overflowing, and reverts on bounds out
+  of order. The hook calls it with bp and `slopeUnit = 1`; with probabilities in wad, pass
+  `slopeUnit = 1e18`.
 - Distance is computed from sqrt prices in 1e-8 units, rounded up and capped, so no price or
   parameter can make `beforeSwap` revert.
 - The owner is trusted with every parameter (`baseFee` ≤ `towardFloor` ≤ `maxFee` ≤ 5%).

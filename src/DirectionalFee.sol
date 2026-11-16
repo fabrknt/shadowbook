@@ -12,6 +12,7 @@ import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
 import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/src/types/BeforeSwapDelta.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/src/types/PoolOperation.sol";
+import {DirectionalFeeLib} from "./DirectionalFeeLib.sol";
 
 /// @notice A Uniswap v4 hook for an ordinary liquidity pool that sets each swap's LP fee by its
 /// direction against a reference price pushed by a keeper (on Elysium: the HyperCore mid times
@@ -163,12 +164,11 @@ contract DirectionalFee is IHooks {
     /// zeroForOne lowers the pool price, so it moves toward a reference below the pool price.
     function _fee(uint160 sqrtPriceX96, bool zeroForOne) internal view returns (uint24) {
         Ref memory r = ref;
-        if (r.updatedAt == 0 || block.timestamp - r.updatedAt > maxAge) return baseFee;
-        if (zeroForOne ? sqrtPriceX96 <= r.sqrtPriceX96 : sqrtPriceX96 >= r.sqrtPriceX96) return baseFee;
-        uint256 f = _distBps(sqrtPriceX96, r.sqrtPriceX96) * slope;
-        if (f < towardFloor) f = towardFloor;
-        if (f > maxFee) f = maxFee;
-        return uint24(f);
+        bool usable = r.updatedAt != 0 && block.timestamp - r.updatedAt <= maxAge;
+        bool toward = zeroForOne ? sqrtPriceX96 > r.sqrtPriceX96 : sqrtPriceX96 < r.sqrtPriceX96;
+        uint256 dist = usable && toward ? _distBps(sqrtPriceX96, r.sqrtPriceX96) : 0;
+        // slope is in hundredths of a bp per bp of distance, so slopeUnit is 1
+        return uint24(DirectionalFeeLib.fee(usable, toward, dist, baseFee, towardFloor, slope, 1, maxFee));
     }
 
     /// |P / R - 1| in bp for prices P and R, from their square roots p and r so nothing is lost to
