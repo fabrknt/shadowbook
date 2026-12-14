@@ -15,6 +15,7 @@ import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
 import {CustomRevert} from "v4-core/src/libraries/CustomRevert.sol";
 import {ExposureBudget} from "hl-price-guard/src/ExposureBudget.sol";
 import {Shadowbook} from "../src/Shadowbook.sol";
+import {QuoteLib} from "../src/QuoteLib.sol";
 
 contract ShadowbookTest is Deployers {
     Shadowbook hook;
@@ -402,6 +403,48 @@ contract ShadowbookTest is Deployers {
     function test_dustInput_revertsZeroOutput() public {
         _expectSwapRevert(hook, abi.encodeWithSelector(Shadowbook.ZeroOutput.selector));
         _swap(key, true, -1e10); // 1e-8 HYPE is worth under 1 raw USDC
+    }
+
+    /// A mid low enough for the bid to round to zero now reverts ZeroPrice (before the
+    /// extraction into QuoteLib it reverted ZeroOutput); the ask side still prices.
+    function test_zeroBid_revertsZeroPrice() public {
+        hook.setBand(1, MAX_MID);
+        vm.prank(quoter);
+        _post(hook, 1, HALF, HALF); // bid = 1 * 9995 / 10000 = 0
+        _expectSwapRevert(hook, abi.encodeWithSelector(QuoteLib.ZeroPrice.selector));
+        _swap(key, true, -1e18);
+        _expectSwapRevert(hook, abi.encodeWithSelector(QuoteLib.ZeroPrice.selector));
+        _swap(key, true, 1);
+    }
+
+    /// A specified amount above int128.max reverts AmountTooLarge in all four modes, before any
+    /// pricing, budget accounting or transfer.
+    function test_oversizedSpecified_revertsAmountTooLarge() public {
+        int256 big = int256(uint256(uint128(type(int128).max))) + 1;
+        for (uint256 i; i < 4; i++) {
+            bool zeroForOne = i < 2;
+            int256 amount = i % 2 == 0 ? -big : big;
+            _expectSwapRevert(hook, abi.encodeWithSelector(QuoteLib.AmountTooLarge.selector));
+            _swap(key, zeroForOne, amount);
+        }
+        // the int256 extremes too (int256.min would otherwise panic on negation)
+        for (uint256 i; i < 2; i++) {
+            _expectSwapRevert(hook, abi.encodeWithSelector(QuoteLib.AmountTooLarge.selector));
+            _swap(key, i == 0, type(int256).min);
+            _expectSwapRevert(hook, abi.encodeWithSelector(QuoteLib.AmountTooLarge.selector));
+            _swap(key, i == 0, type(int256).max);
+        }
+    }
+
+    /// A computed amount above int128.max reverts AmountTooLarge before the budget check (which
+    /// would otherwise reject these sizes with a different error) and before any transfer.
+    function test_oversizedComputed_revertsAmountTooLarge() public {
+        // buy token0 with 2e28 raw USDC: out0 = 2e28 * 1e36 / 72.036e24 > int128.max
+        _expectSwapRevert(hook, abi.encodeWithSelector(QuoteLib.AmountTooLarge.selector));
+        _swap(key, false, -2e28);
+        // receive 1e37 raw USDC for token0: in0 = 1e37 * 1e36 / 71.964e24 > int128.max
+        _expectSwapRevert(hook, abi.encodeWithSelector(QuoteLib.AmountTooLarge.selector));
+        _swap(key, true, 1e37);
     }
 
     function test_withdraw() public {

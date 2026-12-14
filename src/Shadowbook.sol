@@ -5,14 +5,14 @@ import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
 import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
 import {IUnlockCallback} from "v4-core/src/interfaces/callback/IUnlockCallback.sol";
 import {Hooks} from "v4-core/src/libraries/Hooks.sol";
-import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
 import {Currency, CurrencyLibrary} from "v4-core/src/types/Currency.sol";
 import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
-import {BeforeSwapDelta, BeforeSwapDeltaLibrary, toBeforeSwapDelta} from "v4-core/src/types/BeforeSwapDelta.sol";
+import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/src/types/BeforeSwapDelta.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/src/types/PoolOperation.sol";
 import {ExposureBudget} from "hl-price-guard/src/ExposureBudget.sol";
+import {QuoteLib} from "./QuoteLib.sol";
 
 /// @notice A Uniswap v4 hook that quotes one pool from an off-chain price (the HyperCore book)
 /// instead of a curve. The hook takes every swap whole from its own inventory, so aggregators
@@ -242,44 +242,37 @@ contract Shadowbook is IHooks, IUnlockCallback {
         if (q.mid < minMid || q.mid > maxMid) revert OutOfBand(q.mid);
         if ((params.zeroForOne ? q.bidBps : q.askBps) == CLOSED) revert SideClosed(params.zeroForOne);
 
+        // reject amounts a BeforeSwapDelta cannot carry before negation, pricing, accounting or transfer
+        if (params.amountSpecified > type(int128).max || params.amountSpecified < -type(int128).max) {
+            revert QuoteLib.AmountTooLarge();
+        }
         bool exactInput = params.amountSpecified < 0;
         uint256 specified = exactInput ? uint256(-params.amountSpecified) : uint256(params.amountSpecified);
         uint256 unspecified = _price(params.zeroForOne, exactInput, specified, q);
 
-        (uint256 amountIn, uint256 amountOut) = exactInput ? (specified, unspecified) : (unspecified, specified);
-        if (amountOut == 0) revert ZeroOutput();
-        (Currency cin, Currency cout) =
-            params.zeroForOne ? (key.currency0, key.currency1) : (key.currency1, key.currency0);
+        if ((exactInput ? unspecified : specified) == 0) revert ZeroOutput();
+        BeforeSwapDelta d = QuoteLib.fullFillDelta(exactInput, specified, unspecified);
+        _fill(key, params.zeroForOne, exactInput ? specified : unspecified, exactInput ? unspecified : specified);
+        return (IHooks.beforeSwap.selector, d, 0);
+    }
 
-        uint256 notional1 = params.zeroForOne ? amountOut : amountIn;
+    /// Books the fill: counts notional against the window cap, takes the input as claims and pays
+    /// the output (claims first, then real balances).
+    function _fill(PoolKey calldata key, bool zeroForOne, uint256 amountIn, uint256 amountOut) internal {
+        (Currency cin, Currency cout) = zeroForOne ? (key.currency0, key.currency1) : (key.currency1, key.currency0);
+        uint256 notional1 = zeroForOne ? amountOut : amountIn;
         budget.spend(notional1, notionalCap, capWindow);
-
         poolManager.mint(address(this), cin.toId(), amountIn);
         _payOut(cout, amountOut);
-
-        emit Filled(params.zeroForOne, amountIn, amountOut, notional1);
-        BeforeSwapDelta d = exactInput
-            ? toBeforeSwapDelta(int128(int256(specified)), -int128(int256(unspecified)))
-            : toBeforeSwapDelta(-int128(int256(specified)), int128(int256(unspecified)));
-        return (IHooks.beforeSwap.selector, d, 0);
+        emit Filled(zeroForOne, amountIn, amountOut, notional1);
     }
 
     /// The unspecified side of a swap at the quoted bid (user sells token0) or ask (user buys
     /// token0). Rounding always favours the hook.
     function _price(bool zeroForOne, bool exactInput, uint256 amount, Quote memory q) internal pure returns (uint256) {
-        uint256 px = zeroForOne
-            ? uint256(q.mid) * (BPS - q.bidBps) / BPS  // bid
-            : FullMath.mulDivRoundingUp(q.mid, BPS + q.askBps, BPS); // ask
-        if (zeroForOne) {
-            // in: token0, out: token1
-            return exactInput
-                ? FullMath.mulDiv(amount, px, PRICE_SCALE)  // out1
-                : FullMath.mulDivRoundingUp(amount, PRICE_SCALE, px); // in0
-        }
-        // in: token1, out: token0
-        return exactInput
-            ? FullMath.mulDiv(amount, PRICE_SCALE, px)  // out0
-            : FullMath.mulDivRoundingUp(amount, px, PRICE_SCALE); // in1
+        // base = token0, quote = token1; a user selling token0 fills at the bid
+        uint256 px = zeroForOne ? QuoteLib.bid(q.mid, q.bidBps) : QuoteLib.ask(q.mid, q.askBps);
+        return QuoteLib.unspecified(zeroForOne, exactInput, amount, px, PRICE_SCALE);
     }
 
     function _payOut(Currency c, uint256 amount) internal {
